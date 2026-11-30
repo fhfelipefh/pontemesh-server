@@ -544,8 +544,8 @@ async fn verify_local_fragments(
     let mut buffer = vec![0_u8; 64 * 1024];
 
     for fragment in &object.fragments {
-        let frag_size = u64::try_from(fragment.size_bytes)
-            .context("replica local fragment size is invalid")?;
+        let frag_size =
+            u64::try_from(fragment.size_bytes).context("replica local fragment size is invalid")?;
         let frag_start = offset;
         let frag_end = offset
             .checked_add(frag_size)
@@ -1332,11 +1332,8 @@ mod tests {
 
         // Corrupting fragment 0 causes range inside fragment 0 to fail.
         std::fs::write(&frag0_path, b"corrupt-fr0!").expect("corrupt frag0");
-        let corrupt_err = verify_local_fragments(
-            &object,
-            Some(ResolvedRange { start: 0, end: 4 }),
-        )
-        .await;
+        let corrupt_err =
+            verify_local_fragments(&object, Some(ResolvedRange { start: 0, end: 4 })).await;
         assert!(corrupt_err.is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
