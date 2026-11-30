@@ -153,8 +153,9 @@ export async function createBucket(name: string): Promise<BucketSummary> {
   return response.json() as Promise<BucketSummary>;
 }
 
-export async function deleteBucket(bucketName: string): Promise<void> {
-  const response = await fetch(`/api/admin/buckets/${encodeURIComponent(bucketName)}`, {
+export async function deleteBucket(bucketName: string, options?: { force?: boolean }): Promise<void> {
+  const query = options?.force ? "?force=true" : "";
+  const response = await fetch(`/api/admin/buckets/${encodeURIComponent(bucketName)}${query}`, {
     method: "DELETE"
   });
   await ensureOk(response);

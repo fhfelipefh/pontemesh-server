@@ -36,11 +36,12 @@ const BUCKET_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const BUCKET_AUTO_REFRESH_MS = 5000;
 
 type ConfirmationState =
-  | { kind: "bucket"; bucket: string }
+  | { kind: "bucket"; bucket: string; objectCount: number; force: boolean }
   | { kind: "object"; bucket: string; objectKey: string }
   | null;
 
-export function BucketsPage() {
+export function BucketsPage({ role }: { role?: string }) {
+  const isAdmin = role === "admin";
   const { t } = useTranslation();
   const [bucketPage, setBucketPage] = useState<PaginatedResponse<BucketSummary>>(emptyPage(20));
   const [bucketQuery, setBucketQuery] = useState("");
@@ -154,10 +155,10 @@ export function BucketsPage() {
     }
   }
 
-  async function handleDeleteBucket(bucket: string) {
+  async function handleDeleteBucket(bucket: string, force: boolean) {
     setBucketError("");
     try {
-      await deleteBucket(bucket);
+      await deleteBucket(bucket, { force });
       setSelectedBuckets((current) => {
         const next = new Set(current);
         next.delete(bucket);
@@ -169,6 +170,7 @@ export function BucketsPage() {
       }
       await refreshBuckets();
     } catch (deleteError) {
+      setConfirmation(null);
       setBucketError(deleteError instanceof Error ? deleteError.message : t("setup.buckets.deleteFailed"));
     }
   }
@@ -305,7 +307,14 @@ export function BucketsPage() {
                     <button
                       className="table-action table-action--danger"
                       type="button"
-                      onClick={() => setConfirmation({ kind: "bucket", bucket: bucket.name })}
+                      onClick={() =>
+                        setConfirmation({
+                          kind: "bucket",
+                          bucket: bucket.name,
+                          objectCount: bucket.objectCount,
+                          force: false
+                        })
+                      }
                     >
                       <Trash2 size={16} aria-hidden="true" />
                       <span>{t("setup.buckets.delete")}</span>
@@ -406,12 +415,29 @@ export function BucketsPage() {
           onCancel={() => setConfirmation(null)}
           onConfirm={() => {
             if (confirmation.kind === "bucket") {
-              void handleDeleteBucket(confirmation.bucket);
+              void handleDeleteBucket(confirmation.bucket, confirmation.force);
               return;
             }
             void deleteObjectAndRefresh(confirmation.bucket, confirmation.objectKey);
           }}
-        />
+        >
+          {confirmation.kind === "bucket" && isAdmin && confirmation.objectCount > 0 ? (
+            <div className="settings-modal-field">
+              <CheckboxField label={t("setup.buckets.forceDeleteObjects", { count: confirmation.objectCount })}>
+                <input
+                  type="checkbox"
+                  data-testid="force-delete-bucket-checkbox"
+                  checked={confirmation.force}
+                  onChange={(event) =>
+                    setConfirmation((current) =>
+                      current?.kind === "bucket" ? { ...current, force: event.target.checked } : current
+                    )
+                  }
+                />
+              </CheckboxField>
+            </div>
+          ) : null}
+        </ConfirmDialog>
       ) : null}
     </div>
   );

@@ -1383,28 +1383,50 @@ pub async fn get_bucket(
     }
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteBucketQuery {
+    #[serde(default)]
+    pub force: bool,
+}
+
 pub async fn delete_bucket(
     State(state): State<AppState>,
     Extension(session): Extension<AdminSession>,
     Path(bucket_name): Path<String>,
+    Query(query): Query<DeleteBucketQuery>,
 ) -> Response {
     if let Err(error) = require_bucket_access(&state, &session, &bucket_name).await {
         return bad_request(error);
     }
-    match state.catalog.delete_bucket(&bucket_name).await {
+    if query.force && session.role != "admin" {
+        return bad_request(anyhow::anyhow!(
+            "only admins can force-delete non-empty buckets"
+        ));
+    }
+    match state
+        .catalog
+        .delete_bucket_with_options(&bucket_name, query.force)
+        .await
+    {
         Ok(()) => {
+            let details = if query.force {
+                format!("bucket={bucket_name}; force=true")
+            } else {
+                format!("bucket={bucket_name}")
+            };
             audit::event(
                 "bucket_deleted",
                 Some(&session.username),
                 "success",
-                &format!("bucket={bucket_name}"),
+                &details,
             );
             record_admin_audit(
                 &state,
                 "bucket_deleted",
                 &session.username,
                 "success",
-                &format!("bucket={bucket_name}"),
+                &details,
             )
             .await;
             Json(serde_json::json!({ "ok": true })).into_response()

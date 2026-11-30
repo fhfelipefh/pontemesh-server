@@ -76,6 +76,18 @@ describe("bucketsApi", () => {
       });
     });
 
+    it("sends DELETE with force=true when force option is enabled", async () => {
+      const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(null, { status: 204 })
+      );
+
+      await deleteBucket("my/bucket", { force: true });
+
+      expect(fetchMock).toHaveBeenCalledWith("/api/admin/buckets/my%2Fbucket?force=true", {
+        method: "DELETE"
+      });
+    });
+
     it("surfaces 409 when bucket is not empty", async () => {
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
         jsonResponse({ error: "bucket must be empty before it can be deleted" }, 409)

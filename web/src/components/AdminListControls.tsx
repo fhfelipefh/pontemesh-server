@@ -8,13 +8,15 @@ export function ConfirmDialog({
   description,
   confirmLabel,
   onCancel,
-  onConfirm
+  onConfirm,
+  children
 }: {
   title: string;
   description?: string;
   confirmLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -35,6 +37,7 @@ export function ConfirmDialog({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
+        {children}
         <div className="settings-modal__actions">
           <button className="settings-secondary-button" type="button" onClick={onCancel}>
             <X size={16} aria-hidden="true" />

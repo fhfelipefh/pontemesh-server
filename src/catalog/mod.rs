@@ -1505,6 +1505,14 @@ impl Catalog {
     }
 
     pub async fn delete_bucket(&self, name: &str) -> anyhow::Result<()> {
+        self.delete_bucket_with_options(name, false).await
+    }
+
+    pub async fn delete_bucket_with_options(
+        &self,
+        name: &str,
+        delete_objects: bool,
+    ) -> anyhow::Result<()> {
         validate_bucket_name(name)?;
         let mut tx = self
             .pool
@@ -1512,15 +1520,45 @@ impl Catalog {
             .await
             .context("failed to begin bucket delete transaction")?;
         let bucket_id = bucket_id_in_tx(&mut tx, name).await?;
-        let object_count: i64 = query_scalar(
-            "SELECT COUNT(*)::bigint FROM objects WHERE bucket_id = $1::uuid AND deleted_at IS NULL",
-        )
-        .bind(&bucket_id)
-        .fetch_one(&mut *tx)
-        .await
-        .context("failed to count bucket objects")?;
-        if object_count > 0 {
-            bail!("bucket must be empty before it can be deleted");
+        if delete_objects {
+            let protected_count: i64 = query_scalar(
+                r#"
+                SELECT COUNT(*)::bigint
+                FROM object_versions v
+                JOIN objects o ON o.id = v.object_id
+                WHERE o.bucket_id = $1::uuid
+                  AND o.deleted_at IS NULL
+                  AND (
+                    v.legal_hold = TRUE
+                    OR (v.retain_until IS NOT NULL AND v.retain_until > now())
+                  )
+                "#,
+            )
+            .bind(&bucket_id)
+            .fetch_one(&mut *tx)
+            .await
+            .context("failed to check protected bucket objects")?;
+            if protected_count > 0 {
+                bail!("bucket contains objects protected by legal hold or retention");
+            }
+            query(
+                "UPDATE objects SET state = 'DELETED', deleted_at = now(), updated_at = now() WHERE bucket_id = $1::uuid AND deleted_at IS NULL",
+            )
+            .bind(&bucket_id)
+            .execute(&mut *tx)
+            .await
+            .context("failed to delete bucket objects")?;
+        } else {
+            let object_count: i64 = query_scalar(
+                "SELECT COUNT(*)::bigint FROM objects WHERE bucket_id = $1::uuid AND deleted_at IS NULL",
+            )
+            .bind(&bucket_id)
+            .fetch_one(&mut *tx)
+            .await
+            .context("failed to count bucket objects")?;
+            if object_count > 0 {
+                bail!("bucket must be empty before it can be deleted");
+            }
         }
 
         let result = query(

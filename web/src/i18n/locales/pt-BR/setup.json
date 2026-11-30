@@ -251,6 +251,7 @@
       "noResultsTitle": "Nenhum bucket encontrado.",
       "confirmDeleteTitle": "Excluir bucket",
       "confirmDeleteDescription": "{{name}}",
+      "forceDeleteObjects": "Excluir também todos os {{count}} objetos deste bucket",
       "owner": "Created by",
       "createConflict": "A bucket with this name already exists."
     },

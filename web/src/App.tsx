@@ -124,7 +124,7 @@ function SetupRoutes() {
         }
       />
       <Route path="/dashboard" element={adminElement(<DashboardPage />)} />
-      <Route path="/buckets" element={adminElement(<BucketsPage />)} />
+      <Route path="/buckets" element={adminElement(<BucketsPage role={user?.role} />)} />
       <Route path="/objects" element={adminElement(<ObjectsPage />)} />
       <Route path="/replicas" element={adminElement(<ReplicasPage />)} />
       <Route path="/metrics" element={adminElement(<MetricsPage />)} />
