@@ -441,6 +441,14 @@
         "exportFailed": "Falha ao exportar configuração.",
         "importFailed": "Falha ao importar configuração."
       },
+      "theme": {
+        "title": "Tema da interface",
+        "description": "Escolha o estilo visual do console. Aplicado imediatamente neste navegador.",
+        "standard": "Padrão",
+        "standardDescription": "Visual atual do Ponte Mesh com modos claro e escuro.",
+        "liquidGlass": "Liquid Glass",
+        "liquidGlassDescription": "Superfícies de vidro fosco sobre um fundo aurora colorido."
+      },
       "applications": {
         "title": "Credenciais de aplicação",
         "name": "Nome",

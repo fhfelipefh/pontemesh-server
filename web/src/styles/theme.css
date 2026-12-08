@@ -98,6 +98,9 @@
   --pm-gap-md: 12px;
   --pm-gap-lg: 20px;
   --pm-gap-xl: 24px;
+
+  --pm-theme-preview-standard: linear-gradient(135deg, #E2E8F0 0%, #CBD5E1 100%);
+  --pm-theme-preview-liquid: radial-gradient(circle at 30% 30%, #67E8F9 0%, #6366F1 55%, #0B0F1E 100%);
 }
 
 :root[data-theme="dark"] {
@@ -151,4 +154,122 @@
   --pm-shadow-panel-soft: 0 16px 42px rgb(0 0 0 / 0.24);
   --pm-shadow-modal: 0 28px 70px rgb(0 0 0 / 0.48);
   --pm-shadow-drawer: -24px 0 70px rgb(0 0 0 / 0.42);
+}
+
+:root[data-ui-theme="liquid-glass"][data-theme="dark"] {
+  --pm-primary-blue: #7FA8FF;
+  --pm-primary-blue-strong: #38BDF8;
+  --pm-deep-navy: #EEF2FF;
+  --pm-accent-cyan-blue: #67E8F9;
+  --pm-accent-teal: #5EEAD4;
+  --pm-danger-strong: #FCA5A5;
+  --pm-danger-deep: #FDA4AF;
+  --pm-success: #34D399;
+  --pm-warning: #FBBF24;
+  --pm-neutral-strong: #D6DDF2;
+  --pm-neutral: #B9C2DC;
+  --pm-subtle: #7C88A8;
+
+  --pm-bg: #0B0F1E;
+  --pm-bg-soft: #0B0F1E;
+  --pm-bg-elevated: #141A30;
+  --pm-bg-muted: #1B2340;
+  --pm-bg-hero-end: #0B0F1E;
+  --pm-surface: #10152A;
+  --pm-border: #2A3358;
+  --pm-muted: #A5B0CC;
+  --pm-danger: #F87171;
+  --pm-glass-bg: rgb(255 255 255 / 0.07);
+  --pm-glass-border: rgb(255 255 255 / 0.16);
+  --pm-glass-highlight: rgb(255 255 255 / 0.25);
+
+  --pm-primary-blue-rgb: 127 168 255;
+  --pm-primary-blue-strong-rgb: 56 189 248;
+  --pm-deep-navy-rgb: 238 242 255;
+  --pm-accent-cyan-blue-rgb: 103 232 249;
+  --pm-accent-teal-rgb: 94 234 212;
+  --pm-danger-rgb: 248 113 113;
+  --pm-danger-strong-rgb: 252 165 165;
+  --pm-danger-deep-rgb: 253 164 175;
+  --pm-success-rgb: 52 211 153;
+  --pm-warning-rgb: 251 191 36;
+  --pm-border-rgb: 42 51 88;
+  --pm-muted-rgb: 165 176 204;
+  --pm-subtle-rgb: 124 136 168;
+  --pm-bg-elevated-rgb: 20 26 48;
+  --pm-surface-rgb: 16 21 42;
+
+  --pm-surface-strong: rgb(var(--pm-surface-rgb) / 0.55);
+  --pm-surface-panel: rgb(var(--pm-surface-rgb) / 0.5);
+  --pm-surface-soft: rgb(var(--pm-surface-rgb) / 0.45);
+  --pm-surface-muted: rgb(var(--pm-bg-elevated-rgb) / 0.55);
+  --pm-surface-muted-soft: rgb(var(--pm-bg-elevated-rgb) / 0.45);
+  --pm-overlay: rgb(2 6 23 / 0.6);
+  --pm-primary-soft: rgb(var(--pm-primary-blue-rgb) / 0.14);
+  --pm-primary-faint: rgb(var(--pm-primary-blue-rgb) / 0.1);
+  --pm-primary-border: rgb(var(--pm-primary-blue-rgb) / 0.28);
+  --pm-primary-border-strong: rgb(var(--pm-primary-blue-rgb) / 0.42);
+  --pm-cyan-soft: rgb(var(--pm-accent-cyan-blue-rgb) / 0.12);
+  --pm-cyan-border: rgb(var(--pm-accent-cyan-blue-rgb) / 0.22);
+  --pm-cyan-focus: rgb(var(--pm-accent-cyan-blue-rgb) / 0.16);
+  --pm-cyan-focus-strong: rgb(var(--pm-accent-cyan-blue-rgb) / 0.22);
+  --pm-teal-soft: rgb(var(--pm-accent-teal-rgb) / 0.12);
+  --pm-teal-faint: rgb(var(--pm-accent-teal-rgb) / 0.08);
+  --pm-teal-border: rgb(var(--pm-accent-teal-rgb) / 0.32);
+  --pm-danger-soft: rgb(var(--pm-danger-rgb) / 0.12);
+  --pm-danger-border: rgb(var(--pm-danger-rgb) / 0.28);
+  --pm-danger-border-strong: rgb(var(--pm-danger-rgb) / 0.34);
+  --pm-danger-strong-soft: rgb(var(--pm-danger-strong-rgb) / 0.12);
+  --pm-danger-deep-soft: rgb(var(--pm-danger-deep-rgb) / 0.12);
+  --pm-success-soft: rgb(var(--pm-success-rgb) / 0.14);
+  --pm-warning-soft: rgb(var(--pm-warning-rgb) / 0.12);
+  --pm-warning-border: rgb(var(--pm-warning-rgb) / 0.32);
+  --pm-neutral-soft: rgb(var(--pm-muted-rgb) / 0.1);
+  --pm-inverse-border: rgb(var(--pm-surface-rgb) / 0.3);
+
+  --pm-glass-aurora:
+    radial-gradient(52rem 36rem at 88% -12%, rgb(56 189 248 / 0.3), transparent 62%),
+    radial-gradient(46rem 34rem at -12% 108%, rgb(99 102 241 / 0.34), transparent 62%),
+    radial-gradient(40rem 30rem at 52% 118%, rgb(20 184 166 / 0.2), transparent 60%),
+    linear-gradient(165deg, #0B0F1E 0%, #131A3A 52%, #0B0F1E 100%);
+
+  --pm-shadow-card: 0 24px 80px rgb(0 0 0 / 0.4);
+  --pm-shadow-panel: 0 18px 46px rgb(0 0 0 / 0.3);
+  --pm-shadow-panel-soft: 0 16px 42px rgb(0 0 0 / 0.26);
+  --pm-shadow-modal: 0 28px 70px rgb(0 0 0 / 0.5);
+  --pm-shadow-drawer: -24px 0 70px rgb(0 0 0 / 0.45);
+}
+
+:root[data-ui-theme="liquid-glass"][data-theme="light"] {
+  --pm-bg: #E9EDF7;
+  --pm-bg-soft: #E9EDF7;
+  --pm-bg-elevated: #FFFFFF;
+  --pm-bg-muted: #DDE4F2;
+  --pm-bg-hero-end: #E9EDF7;
+  --pm-surface: #FFFFFF;
+  --pm-border: #D3DCEF;
+  --pm-muted: #5B6B8C;
+  --pm-glass-bg: rgb(255 255 255 / 0.55);
+  --pm-glass-border: rgb(255 255 255 / 0.7);
+  --pm-glass-highlight: rgb(255 255 255 / 0.65);
+
+  --pm-border-rgb: 211 220 239;
+  --pm-muted-rgb: 91 107 140;
+  --pm-bg-elevated-rgb: 255 255 255;
+  --pm-surface-rgb: 255 255 255;
+
+  --pm-surface-strong: rgb(var(--pm-surface-rgb) / 0.7);
+  --pm-surface-panel: rgb(var(--pm-surface-rgb) / 0.62);
+  --pm-surface-soft: rgb(var(--pm-surface-rgb) / 0.55);
+  --pm-surface-muted: rgb(var(--pm-bg-elevated-rgb) / 0.8);
+  --pm-surface-muted-soft: rgb(var(--pm-bg-elevated-rgb) / 0.7);
+  --pm-primary-soft: rgb(var(--pm-primary-blue-rgb) / 0.1);
+  --pm-primary-faint: rgb(var(--pm-primary-blue-rgb) / 0.07);
+  --pm-neutral-soft: rgb(var(--pm-muted-rgb) / 0.08);
+
+  --pm-glass-aurora:
+    radial-gradient(52rem 36rem at 88% -12%, rgb(125 211 252 / 0.4), transparent 62%),
+    radial-gradient(46rem 34rem at -12% 108%, rgb(196 181 253 / 0.42), transparent 62%),
+    radial-gradient(40rem 30rem at 52% 118%, rgb(94 234 212 / 0.28), transparent 60%),
+    linear-gradient(165deg, #E9EDF7 0%, #F4F6FD 55%, #E9EDF7 100%);
 }

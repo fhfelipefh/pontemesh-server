@@ -441,6 +441,14 @@
         "exportFailed": "Failed to export configuration.",
         "importFailed": "Failed to import configuration."
       },
+      "theme": {
+        "title": "Interface theme",
+        "description": "Choose the visual style of the console. Applied instantly on this browser.",
+        "standard": "Standard",
+        "standardDescription": "Current Ponte Mesh look with light and dark modes.",
+        "liquidGlass": "Liquid Glass",
+        "liquidGlassDescription": "Frosted glass surfaces over a colorful aurora background."
+      },
       "applications": {
         "title": "Application credentials",
         "name": "Name",

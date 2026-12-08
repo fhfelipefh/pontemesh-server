@@ -1,0 +1,94 @@
+/* Liquid Glass theme — structural overrides.
+   Color values live exclusively in theme.css tokens; every rule here is
+   scoped to html[data-ui-theme="liquid-glass"] so the default theme is
+   completely unaffected. */
+
+html[data-ui-theme="liquid-glass"] {
+  background: var(--pm-glass-aurora);
+  background-attachment: fixed;
+}
+
+html[data-ui-theme="liquid-glass"] body,
+html[data-ui-theme="liquid-glass"] .app-loading,
+html[data-ui-theme="liquid-glass"] .admin-shell {
+  background: transparent;
+}
+
+html[data-ui-theme="liquid-glass"] .settings-card,
+html[data-ui-theme="liquid-glass"] .settings-help-card,
+html[data-ui-theme="liquid-glass"] .admin-hero,
+html[data-ui-theme="liquid-glass"] .admin-panel,
+html[data-ui-theme="liquid-glass"] .metric-card,
+html[data-ui-theme="liquid-glass"] .admin-sidebar,
+html[data-ui-theme="liquid-glass"] .admin-topbar {
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+
+html[data-ui-theme="liquid-glass"] .settings-card,
+html[data-ui-theme="liquid-glass"] .settings-help-card,
+html[data-ui-theme="liquid-glass"] .admin-hero,
+html[data-ui-theme="liquid-glass"] .admin-panel,
+html[data-ui-theme="liquid-glass"] .metric-card {
+  border-radius: 24px;
+}
+
+/* Theme picker previews (colors come from theme.css tokens). */
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: var(--pm-gap-md, 12px);
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-lg, 20px);
+  padding: var(--pm-gap-lg, 20px);
+  border: 1px solid var(--pm-border-soft);
+  border-radius: 16px;
+  background: var(--pm-surface-strong);
+  color: var(--pm-deep-navy);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-option:hover,
+.theme-option:focus-visible {
+  border-color: var(--pm-primary-border-strong);
+  outline: none;
+}
+
+.theme-option[aria-checked="true"] {
+  border-color: var(--pm-primary-blue);
+  box-shadow: 0 0 0 3px var(--pm-primary-border-strong);
+}
+
+.theme-option__preview {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 44px;
+  border: 1px solid var(--pm-glass-border);
+  border-radius: 10px;
+  background: var(--pm-theme-preview-standard);
+}
+
+.theme-option__preview--liquid-glass {
+  background: var(--pm-theme-preview-liquid);
+}
+
+.theme-option__text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.theme-option__text strong {
+  font-size: 0.95rem;
+}
+
+.theme-option__text small {
+  color: var(--pm-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}

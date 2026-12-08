@@ -63,6 +63,7 @@ import { SpeedTestCard } from "../components/settings/SpeedTestCard";
 import { StorageCapacityCard } from "../components/settings/StorageCapacityCard";
 import { StoragePoolCard } from "../components/settings/StoragePoolCard";
 import { ConfigurationBackupCard } from "../components/settings/ConfigurationBackupCard";
+import { ThemeSettingsCard } from "../components/settings/ThemeSettingsCard";
 import { ApplicationCredentialsCard } from "../components/settings/ApplicationCredentialsCard";
 const S3_KEYS_PAGE_SIZE = 10;
 
@@ -702,6 +703,7 @@ export function SettingsPage({ role }: { role?: string }) {
             onImport={file => void handleImportConfiguration(file)}
           />
         ) : null}
+        <ThemeSettingsCard />
       </div>
       {destructiveConfirmation ? (
         <ConfirmDialog
