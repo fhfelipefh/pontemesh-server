@@ -26,6 +26,36 @@ select {
   font: inherit;
 }
 
+/* Base dropdown: same look in every card/theme. Component rules may override
+   size/border, but must use background-color (not the background shorthand)
+   so the chevron below is preserved. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 40px;
+  border: 1px solid var(--pm-border);
+  border-radius: 10px;
+  padding: 0 36px 0 12px;
+  color: var(--pm-deep-navy);
+  background-color: var(--pm-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+select option {
+  color: var(--pm-deep-navy);
+  background-color: var(--pm-surface-strong, var(--pm-surface));
+  font-weight: 600;
+}
+
 button {
   border: 0;
 }
