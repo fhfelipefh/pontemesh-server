@@ -443,3 +443,26 @@ O SDK deve tratar cada fragmento como uma unidade verificável.
 O Origin deve fornecer manifesto, autorização, hashes esperados e suporte a recuperação por intervalo de bytes.
 
 Replica/Edge e peers podem contribuir como fontes auxiliares, mas nenhum fragmento deve ser aceito sem validação de integridade.
+
+## Autorização entre clientes
+
+Cada cliente possui um pacote de acesso próprio. Antes de entregar fragmentos, o
+peer consulta o Origin em
+`POST /pontemesh/access-packages/{packageId}/peer-authorizations/{bucket}/{objectKey}`,
+autenticado com o token do próprio pacote, informando `requesterPackageId`,
+`requesterPeerId` e `proof`.
+
+`proof` é `HMAC-SHA256` com chave igual ao SHA-256 hexadecimal do token do
+solicitante sobre `pontemesh.peer-proof.v1`, o ID do pacote, o PeerId libp2p e o
+ID do manifesto (separados por quebra de linha). O token nunca trafega entre peers,
+e a prova só vale para a identidade autenticada pelo canal Noise.
+
+O Origin aprova apenas pacote do mesmo manifesto, não expirado, não revogado e de
+bucket com compartilhamento habilitado. Recusas são auditadas. O peer reaproveita
+a aprovação por 30 segundos, que é o atraso máximo de uma revogação.
+
+## Raiz Merkle
+
+O manifesto assinado inclui `merkleRoot`. Folhas são os SHA-256 dos fragmentos em
+ordem; o nó pai é `SHA-256(0x01 || esquerdo || direito)`; um nó sem par sobe sem
+alteração; objeto vazio resulta em `SHA-256("")`.

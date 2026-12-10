@@ -213,6 +213,7 @@ fn admin_routes(state: AppState) -> Router<AppState> {
             "/api/admin/users",
             get(admin::list_admin_users).post(admin::create_admin_user),
         )
+        .route("/api/admin/users/{id}", delete(admin::delete_admin_user))
         .route(
             "/api/admin/users/me/credentials",
             put(admin::update_my_credentials),
@@ -400,6 +401,10 @@ fn pontemesh_routes(state: AppState) -> Router<AppState> {
         .route(
             "/access-packages/{package_id}/peers/{bucket_name}/{*object_key}",
             post(mesh::announce_peer_availability),
+        )
+        .route(
+            "/access-packages/{package_id}/peer-authorizations/{bucket_name}/{*object_key}",
+            post(mesh::authorize_peer_request),
         )
         .route(
             "/access-packages/{package_id}/events/{bucket_name}/{*object_key}",
@@ -787,7 +792,14 @@ mod tests {
         let created_bucket_body = json_body(create_bucket).await;
         assert_json_object_keys(
             &created_bucket_body,
-            &["createdAt", "name", "objectCount", "totalBytes"],
+            &[
+                "createdAt",
+                "name",
+                "objectCount",
+                "ownerId",
+                "ownerUsername",
+                "totalBytes",
+            ],
         );
         assert_eq!(created_bucket_body["name"], "contract-bucket");
         assert_eq!(created_bucket_body["objectCount"], 0);
@@ -1155,7 +1167,7 @@ mod tests {
             )
             .await
             .expect("router response");
-        assert_eq!(unauth_delete.status(), StatusCode::OK);
+        assert_eq!(unauth_delete.status(), StatusCode::NO_CONTENT);
 
         let sse_get = app
             .clone()
@@ -1678,7 +1690,7 @@ mod tests {
                     .uri("/mcp")
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
-                        r#"{"jsonrpc":"2.0","method":"initialize","id":1}"#,
+                        r#"{"jsonrpc":"2.0","method":"tools/list","id":1}"#,
                     ))
                     .expect("valid request"),
             )
@@ -2441,7 +2453,7 @@ mod tests {
             .await
             .expect("router response");
         assert_eq!(open_range_get.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(response_text(open_range_get).await, "world");
+        assert_eq!(response_text(open_range_get).await, "cloudflare-style s3");
 
         let suffix_range_get = s3_app
             .clone()
@@ -2458,7 +2470,7 @@ mod tests {
             .await
             .expect("router response");
         assert_eq!(suffix_range_get.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(response_text(suffix_range_get).await, "world");
+        assert_eq!(response_text(suffix_range_get).await, "le s3");
 
         let head_object_range = s3_app
             .clone()
@@ -4440,6 +4452,125 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn peer_authorization_requires_a_live_package_and_the_right_identity() {
+        let Some(ctx) = TestContext::new("peer-authorization").await else {
+            return;
+        };
+        let _guard = ctx.guard;
+        let (app, token) = create_application(ctx.app.clone(), &ctx.catalog).await;
+        let s3_app = ctx.s3_app.clone();
+        for (uri, body) in [
+            ("/test-bucket", ""),
+            ("/test-bucket/hello.txt", "hello world"),
+        ] {
+            let request = signed_s3_request(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(uri)
+                    .body(Body::from(body)),
+                body.as_bytes(),
+            )
+            .expect("valid request");
+            let response = s3_app.clone().oneshot(request).await.expect("response");
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+        let admin_cookie = login_cookie(app.clone()).await;
+        let policy = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/admin/buckets/test-bucket/policy")
+                    .header(header::COOKIE, &admin_cookie)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"accessPackageTtlSeconds":120,"fragmentSizeBytes":1024,"allowReplicaEdge":true,"allowPeerSharing":true,"sourceSelectionStrategy":"PEER_FIRST","fragmentPriorityStrategy":"MANIFEST_ORDER","failureThreshold":2,"fallbackMode":"ORIGIN_RANGE"}"#,
+                    ))
+                    .expect("valid request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(policy.status(), StatusCode::OK);
+
+        let post = |uri: String, bearer: String, body: serde_json::Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(uri)
+                    .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .expect("valid request"),
+            )
+        };
+        let new_package = || {
+            post(
+                "/pontemesh/access-packages".to_owned(),
+                token.clone(),
+                serde_json::json!({"bucket": "test-bucket", "key": "hello.txt", "ttlSeconds": 120}),
+            )
+        };
+        let serving = json_body(new_package().await.expect("response")).await;
+        let serving_id = serving["id"].as_str().expect("id").to_owned();
+        let serving_token = serving["packageToken"].as_str().expect("token").to_owned();
+        assert_eq!(
+            serving["manifest"]["merkleRoot"].as_str().map(str::len),
+            Some(64)
+        );
+
+        let announced = post(
+            format!("/pontemesh/access-packages/{serving_id}/peers/test-bucket/hello.txt"),
+            serving_token.clone(),
+            serde_json::json!({
+                "peerId": "client-a",
+                "endpoint": "/ip4/10.0.0.2/tcp/4001/p2p/client-a",
+                "availableFragments": [0],
+            }),
+        )
+        .await
+        .expect("response");
+        assert_eq!(announced.status(), StatusCode::CREATED);
+
+        let requester = json_body(new_package().await.expect("response")).await;
+        let requester_id = requester["id"].as_str().expect("id").to_owned();
+        assert_ne!(requester_id, serving_id);
+        let peer = &requester["authorizedSources"][0];
+        assert_eq!(peer["sourceType"], "PEER");
+        assert_eq!(peer["peerId"], "client-a");
+        assert_eq!(peer["transport"], "libp2p");
+
+        let proof = peer_proof_for(
+            requester["packageToken"].as_str().expect("token"),
+            &requester_id,
+            "client-b",
+            requester["manifestId"].as_str().expect("manifest id"),
+        );
+        let ask = |peer_id: &str| {
+            post(
+                format!(
+                    "/pontemesh/access-packages/{serving_id}/peer-authorizations/test-bucket/hello.txt"
+                ),
+                serving_token.clone(),
+                serde_json::json!({
+                    "requesterPackageId": requester_id,
+                    "requesterPeerId": peer_id,
+                    "proof": proof,
+                }),
+            )
+        };
+        let granted = ask("client-b").await.expect("response");
+        assert_eq!(granted.status(), StatusCode::OK);
+        let stolen = ask("client-c").await.expect("response");
+        assert_eq!(stolen.status(), StatusCode::UNAUTHORIZED);
+        ctx.catalog
+            .revoke_access_package(&requester_id)
+            .await
+            .expect("revoke requester");
+        let revoked = ask("client-b").await.expect("response");
+        assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
     async fn postgres_origin_catalog_policy_metrics_revocation_and_replica_flow() {
         let Some(ctx) = TestContext::new("postgres-origin-flow").await else {
             return;
@@ -4764,7 +4895,9 @@ mod tests {
             serde_json::from_str(&response_text(metrics_1h).await).expect("metrics JSON");
         assert_eq!(metrics_1h_body["totalRequests"], 2);
 
-        let past_until = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+        // "Z" form: a "+00:00" offset would be read as a space in a query string.
+        let past_until = (chrono::Utc::now() - chrono::Duration::hours(2))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let metrics_past = app
             .clone()
             .oneshot(
@@ -5755,6 +5888,27 @@ mod tests {
         );
     }
 
+    fn peer_proof_for(token: &str, package_id: &str, peer_id: &str, manifest_id: &str) -> String {
+        use hmac::{Hmac, Mac};
+        let key = crate::security::token::hash_bearer_token(token);
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key");
+        mac.update(
+            format!(
+                "pontemesh.peer-proof.v1
+{package_id}
+{peer_id}
+{manifest_id}"
+            )
+            .as_bytes(),
+        );
+        mac.finalize()
+            .into_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
     struct TestContext {
         guard: tokio::sync::MutexGuard<'static, ()>,
         app: Router,
@@ -6353,14 +6507,15 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method(Method::POST)
-                    .uri("/api/users")
+                    .uri("/api/admin/users")
                     .header(header::COOKIE, &admin_cookie)
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
                             "username": "testuser",
                             "password": "ValidPassword123!",
-                            "role": "User"
+                            "role": "user",
+                            "currentPassword": "correct-password"
                         })
                         .to_string(),
                     ))
@@ -6375,7 +6530,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
-                    .uri("/api/users")
+                    .uri("/api/admin/users")
                     .header(header::COOKIE, &admin_cookie)
                     .body(Body::empty())
                     .unwrap(),
@@ -6392,15 +6547,56 @@ mod tests {
             .iter()
             .find(|u| u["username"] == "testuser")
             .expect("user exists");
-        assert_eq!(test_user["role"], "User");
+        assert_eq!(test_user["role"], "user");
         let test_user_id = test_user["id"].as_str().unwrap().to_owned();
+
+        let login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/auth/login")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"username":"testuser","password":"ValidPassword123!"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let user_cookie = header_value(&login, "set-cookie")
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let as_user = |method: Method, uri: String| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header(header::COOKIE, &user_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+        };
+        let admin_id = users
+            .iter()
+            .find(|u| u["username"] == "admin")
+            .expect("admin exists")["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let forbidden = as_user(Method::DELETE, format!("/api/admin/users/{admin_id}"))
+            .await
+            .unwrap();
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
         let delete_res = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method(Method::DELETE)
-                    .uri(format!("/api/users/{}", test_user_id))
+                    .uri(format!("/api/admin/users/{test_user_id}"))
                     .header(header::COOKIE, &admin_cookie)
                     .body(Body::empty())
                     .unwrap(),
@@ -6408,6 +6604,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(delete_res.status(), StatusCode::NO_CONTENT);
+
+        let after = as_user(Method::GET, "/api/admin/users".to_owned())
+            .await
+            .unwrap();
+        assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
@@ -6751,7 +6952,7 @@ mod tests {
         assert_eq!(update_json["latestVersion"], "1.1.0");
         assert_eq!(update_json["hasUpdate"], true);
         assert_eq!(
-            update_json["latestKey"],
+            update_json["targetObjectKey"],
             "mygame/releases/1.1.0/launcher.zip"
         );
         assert_eq!(update_json["versioningScheme"], "SEMVER");
@@ -7150,7 +7351,7 @@ mod tests {
         )
         .await;
         assert_eq!(
-            version_metrics_tool["result"]["totalRequests"]
+            version_metrics_tool["result"]["structuredContent"]["totalRequests"]
                 .as_i64()
                 .unwrap_or(0),
             2
@@ -7352,7 +7553,7 @@ mod tests {
                     .body(Body::from(
                         serde_json::json!({
                             "enabled": true,
-                            "endpointPath": "/api/mcp",
+                            "endpointPath": "/mcp",
                             "bindHost": "127.0.0.1",
                             "requireAuth": true,
                             "authMode": "token",
@@ -7397,7 +7598,7 @@ mod tests {
                 .expect("bytes"),
         )
         .expect("json");
-        let secret = token_body["secretToken"].as_str().expect("secret token");
+        let secret = token_body["secret"].as_str().expect("secret token");
 
         let tools = mcp_call(app.clone(), secret, "tools/list", serde_json::json!({})).await;
         let tool_names: Vec<&str> = tools["result"]["tools"]

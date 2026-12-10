@@ -1036,7 +1036,7 @@
   border-radius: 12px;
   padding: 0 14px;
   color: var(--settings-text);
-  background: var(--settings-surface-muted);
+  background-color: var(--settings-surface-muted);
   font-size: 0.94rem;
   font-weight: 650;
 }
@@ -1059,6 +1059,10 @@
 .oidc-settings-form__actions .button {
   width: auto;
   min-width: 118px;
+}
+
+.timezone-select {
+  padding-right: 36px;
 }
 
 .timezone-search-input:focus,
@@ -1126,6 +1130,15 @@
   border-radius: 12px;
   padding-right: 14px;
   background: var(--settings-surface-muted);
+}
+
+.storage-capacity-form__thresholds select {
+  width: 100%;
+  min-height: 42px;
+  border: 0;
+  border-radius: 12px;
+  background-color: transparent;
+  color: var(--settings-text);
 }
 
 .storage-capacity-form__thresholds input {
@@ -1347,8 +1360,8 @@
   min-width: 140px;
   border: 1px solid var(--pm-border);
   border-radius: 8px;
-  padding: 6px 10px;
-  background: var(--pm-surface);
+  padding: 6px 36px 6px 10px;
+  background-color: var(--pm-surface);
   color: var(--pm-deep-navy);
   font-size: 0.85rem;
 }
@@ -2628,7 +2641,7 @@
   min-height: 36px;
   border: 0;
   color: var(--pm-deep-navy);
-  background: transparent;
+  background-color: transparent;
   outline: none;
 }
 
@@ -2725,9 +2738,9 @@
   min-height: 38px;
   border: 1px solid var(--pm-border);
   border-radius: 10px;
-  padding: 0 10px;
+  padding: 0 36px 0 10px;
   color: var(--pm-deep-navy);
-  background: var(--pm-surface);
+  background-color: var(--pm-surface);
   font-weight: 850;
 }
 
@@ -3318,9 +3331,9 @@
   min-width: 0;
   border: 1px solid var(--pm-border);
   border-radius: 10px;
-  padding: 0 12px;
+  padding: 0 36px 0 12px;
   color: var(--pm-deep-navy);
-  background: var(--pm-surface);
+  background-color: var(--pm-surface);
   font-weight: 850;
 }
 

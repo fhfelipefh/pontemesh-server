@@ -80,7 +80,7 @@
   border: 1px solid var(--pm-border-medium);
   border-radius: var(--pm-control-radius);
   color: var(--pm-text, var(--pm-deep-navy));
-  background: var(--pm-surface);
+  background-color: var(--pm-surface);
   font-size: 0.9rem;
   font-weight: 650;
 }
