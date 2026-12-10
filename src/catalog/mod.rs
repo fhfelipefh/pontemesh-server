@@ -5751,6 +5751,38 @@ impl Catalog {
         }))
     }
 
+    /// Token hash and expiry of a usable access package bound to `manifest_id`.
+    pub async fn get_active_package_token_hash(
+        &self,
+        package_id: &str,
+        manifest_id: &str,
+    ) -> anyhow::Result<Option<(String, String)>> {
+        let row = query(
+            r#"
+            SELECT ap.package_token_hash, ap.expires_at
+            FROM access_packages ap
+            JOIN application_credentials ac ON ac.id = ap.application_id
+            WHERE ap.id::text = $1
+              AND ap.object_manifest_id = $2::uuid
+              AND ap.expires_at > now()
+              AND ap.revoked_at IS NULL
+              AND ac.revoked_at IS NULL
+            "#,
+        )
+        .bind(package_id)
+        .bind(manifest_id)
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to load requester access package")?;
+
+        Ok(row.map(|row| {
+            (
+                row.get("package_token_hash"),
+                format_datetime(row.get("expires_at")),
+            )
+        }))
+    }
+
     pub async fn revoke_access_package(&self, package_id: &str) -> anyhow::Result<()> {
         let result = query(
             "UPDATE access_packages SET revoked_at = now() WHERE id = $1::uuid AND revoked_at IS NULL",

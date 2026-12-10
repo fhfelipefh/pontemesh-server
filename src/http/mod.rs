@@ -402,6 +402,10 @@ fn pontemesh_routes(state: AppState) -> Router<AppState> {
             post(mesh::announce_peer_availability),
         )
         .route(
+            "/access-packages/{package_id}/peer-authorizations/{bucket_name}/{*object_key}",
+            post(mesh::authorize_peer_request),
+        )
+        .route(
             "/access-packages/{package_id}/events/{bucket_name}/{*object_key}",
             post(mesh::record_sdk_fragment_event),
         );
@@ -4440,6 +4444,125 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn peer_authorization_requires_a_live_package_and_the_right_identity() {
+        let Some(ctx) = TestContext::new("peer-authorization").await else {
+            return;
+        };
+        let _guard = ctx.guard;
+        let (app, token) = create_application(ctx.app.clone(), &ctx.catalog).await;
+        let s3_app = ctx.s3_app.clone();
+        for (uri, body) in [
+            ("/test-bucket", ""),
+            ("/test-bucket/hello.txt", "hello world"),
+        ] {
+            let request = signed_s3_request(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(uri)
+                    .body(Body::from(body)),
+                body.as_bytes(),
+            )
+            .expect("valid request");
+            let response = s3_app.clone().oneshot(request).await.expect("response");
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+        let admin_cookie = login_cookie(app.clone()).await;
+        let policy = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/admin/buckets/test-bucket/policy")
+                    .header(header::COOKIE, &admin_cookie)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"accessPackageTtlSeconds":120,"fragmentSizeBytes":1024,"allowReplicaEdge":true,"allowPeerSharing":true,"sourceSelectionStrategy":"PEER_FIRST","fragmentPriorityStrategy":"MANIFEST_ORDER","failureThreshold":2,"fallbackMode":"ORIGIN_RANGE"}"#,
+                    ))
+                    .expect("valid request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(policy.status(), StatusCode::OK);
+
+        let post = |uri: String, bearer: String, body: serde_json::Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(uri)
+                    .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .expect("valid request"),
+            )
+        };
+        let new_package = || {
+            post(
+                "/pontemesh/access-packages".to_owned(),
+                token.clone(),
+                serde_json::json!({"bucket": "test-bucket", "key": "hello.txt", "ttlSeconds": 120}),
+            )
+        };
+        let serving = json_body(new_package().await.expect("response")).await;
+        let serving_id = serving["id"].as_str().expect("id").to_owned();
+        let serving_token = serving["packageToken"].as_str().expect("token").to_owned();
+        assert_eq!(
+            serving["manifest"]["merkleRoot"].as_str().map(str::len),
+            Some(64)
+        );
+
+        let announced = post(
+            format!("/pontemesh/access-packages/{serving_id}/peers/test-bucket/hello.txt"),
+            serving_token.clone(),
+            serde_json::json!({
+                "peerId": "client-a",
+                "endpoint": "/ip4/10.0.0.2/tcp/4001/p2p/client-a",
+                "availableFragments": [0],
+            }),
+        )
+        .await
+        .expect("response");
+        assert_eq!(announced.status(), StatusCode::CREATED);
+
+        let requester = json_body(new_package().await.expect("response")).await;
+        let requester_id = requester["id"].as_str().expect("id").to_owned();
+        assert_ne!(requester_id, serving_id);
+        let peer = &requester["authorizedSources"][0];
+        assert_eq!(peer["sourceType"], "PEER");
+        assert_eq!(peer["peerId"], "client-a");
+        assert_eq!(peer["transport"], "libp2p");
+
+        let proof = peer_proof_for(
+            requester["packageToken"].as_str().expect("token"),
+            &requester_id,
+            "client-b",
+            requester["manifestId"].as_str().expect("manifest id"),
+        );
+        let ask = |peer_id: &str| {
+            post(
+                format!(
+                    "/pontemesh/access-packages/{serving_id}/peer-authorizations/test-bucket/hello.txt"
+                ),
+                serving_token.clone(),
+                serde_json::json!({
+                    "requesterPackageId": requester_id,
+                    "requesterPeerId": peer_id,
+                    "proof": proof,
+                }),
+            )
+        };
+        let granted = ask("client-b").await.expect("response");
+        assert_eq!(granted.status(), StatusCode::OK);
+        let stolen = ask("client-c").await.expect("response");
+        assert_eq!(stolen.status(), StatusCode::UNAUTHORIZED);
+        ctx.catalog
+            .revoke_access_package(&requester_id)
+            .await
+            .expect("revoke requester");
+        let revoked = ask("client-b").await.expect("response");
+        assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
     async fn postgres_origin_catalog_policy_metrics_revocation_and_replica_flow() {
         let Some(ctx) = TestContext::new("postgres-origin-flow").await else {
             return;
@@ -5753,6 +5876,27 @@ mod tests {
             sync_plan_after_replica_revoke.status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    fn peer_proof_for(token: &str, package_id: &str, peer_id: &str, manifest_id: &str) -> String {
+        use hmac::{Hmac, Mac};
+        let key = crate::security::token::hash_bearer_token(token);
+        let mut mac =
+            Hmac::<sha2::Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key");
+        mac.update(
+            format!(
+                "pontemesh.peer-proof.v1
+{package_id}
+{peer_id}
+{manifest_id}"
+            )
+            .as_bytes(),
+        );
+        mac.finalize()
+            .into_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 
     struct TestContext {
