@@ -15,7 +15,7 @@ pub fn evaluate_preconditions(
     last_modified_rfc3339: &str,
 ) -> PreconditionResult {
     let normalized_etag = normalize_etag(etag);
-    let resource_date = parse_datetime(last_modified_rfc3339);
+    let resource_date = parse_resource_date(last_modified_rfc3339);
 
     if let Some(if_match) = headers.get(header::IF_MATCH).and_then(|h| h.to_str().ok()) {
         if !match_etag_list(if_match, &normalized_etag, false) {
@@ -68,7 +68,7 @@ pub fn evaluate_if_range(headers: &HeaderMap, etag: &str, last_modified_rfc3339:
         normalized == target
     } else if let (Some(cond_date), Some(res_date)) = (
         parse_datetime(if_range),
-        parse_datetime(last_modified_rfc3339),
+        parse_resource_date(last_modified_rfc3339),
     ) {
         res_date <= cond_date
     } else {
@@ -113,6 +113,11 @@ pub fn parse_datetime(raw: &str) -> Option<DateTime<Utc>> {
         return Some(DateTime::from_naive_utc_and_offset(naive, Utc));
     }
     None
+}
+
+/// HTTP dates have whole seconds, so the stored timestamp must be compared that way.
+fn parse_resource_date(raw: &str) -> Option<DateTime<Utc>> {
+    parse_datetime(raw).and_then(|date| DateTime::from_timestamp(date.timestamp(), 0))
 }
 
 fn match_etag_list(header_value: &str, target_etag: &str, allow_weak: bool) -> bool {

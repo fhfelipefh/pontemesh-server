@@ -415,7 +415,7 @@ Permite que launchers de jogos e aplicações cliente verifiquem de forma leve s
   "currentVersion": "1.0.0",
   "latestVersion": "1.1.0",
   "hasUpdate": true,
-  "latestKey": "meu-jogo/releases/1.1.0/game.zip",
+  "targetObjectKey": "meu-jogo/releases/1.1.0/game.zip",
   "versioningScheme": "SEMVER"
 }
 ```
@@ -428,7 +428,7 @@ Permite que launchers de jogos e aplicações cliente verifiquem de forma leve s
   "currentVersion": "1.1.0",
   "latestVersion": "1.1.0",
   "hasUpdate": false,
-  "latestKey": "meu-jogo/releases/1.1.0/game.zip",
+  "targetObjectKey": "meu-jogo/releases/1.1.0/game.zip",
   "versioningScheme": "SEMVER"
 }
 ```

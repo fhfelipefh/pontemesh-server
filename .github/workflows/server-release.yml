@@ -306,9 +306,23 @@ jobs:
     needs: validate
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:18-bookworm
+        env:
+          POSTGRES_DB: pontemesh
+          POSTGRES_USER: pontemesh
+          POSTGRES_PASSWORD: pontemesh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pontemesh -d pontemesh"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
 
     steps:
       - name: Checkout Server
@@ -341,6 +355,8 @@ jobs:
           components: rustfmt, clippy, llvm-tools
 
       - name: Test Server and Collect Coverage
+        env:
+          TEST_DATABASE_URL: postgres://pontemesh:pontemesh@127.0.0.1:5432/pontemesh
         run: |
           cargo install cargo-llvm-cov --locked
           python3 -m unittest discover -s tests -p 'test_*.py' 2>&1 | tee unittest.log
