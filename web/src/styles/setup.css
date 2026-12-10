@@ -325,12 +325,16 @@
   border: 1px solid var(--pm-border);
   border-radius: var(--pm-control-radius);
   padding: 0 13px;
-  background: var(--pm-surface-strong);
+  background-color: var(--pm-surface-strong);
   color: var(--pm-deep-navy);
   font-size: 0.92rem;
   font-weight: 600;
   outline: none;
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.input-wrap select {
+  padding-right: 36px;
 }
 
 .input-wrap--with-icon input {
@@ -347,7 +351,7 @@
 .input-wrap select:focus {
   border-color: var(--pm-accent-cyan-blue);
   box-shadow: 0 0 0 4px var(--pm-cyan-focus-strong);
-  background: var(--pm-surface);
+  background-color: var(--pm-surface);
 }
 
 .input-wrap input[aria-invalid="true"] {
