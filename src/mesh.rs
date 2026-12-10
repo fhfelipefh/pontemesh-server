@@ -134,6 +134,7 @@ pub struct ManifestResponse {
     object_sha256: String,
     fragment_size_bytes: usize,
     fragments: Vec<FragmentDescriptor>,
+    merkle_root: String,
     availability_state: String,
     created_at: String,
     signature_algorithm: String,
@@ -160,6 +161,10 @@ pub struct AuthorizedSource {
     id: String,
     source_type: String,
     endpoint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    peer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    transport: Option<String>,
     priority: u8,
     expires_at: String,
     available_fragments: Vec<i64>,
@@ -184,6 +189,20 @@ pub struct FallbackContract {
     preserve_validated_fragments: bool,
     mode: String,
     revalidate_endpoint: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerAuthorizationRequest {
+    requester_package_id: String,
+    requester_peer_id: String,
+    proof: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerAuthorizationResponse {
+    expires_at: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -515,6 +534,86 @@ pub async fn announce_peer_availability(
         Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
         Err(error) => bad_request(error),
     }
+}
+
+/// A peer asks, with its own access package, whether another client may be
+/// served. The requester proves possession of its package token without ever
+/// sending it to the peer.
+pub async fn authorize_peer_request(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((package_id, bucket_name, object_key)): Path<(String, String, String)>,
+    Json(payload): Json<PeerAuthorizationRequest>,
+) -> Response {
+    let Some(package_token) = read_bearer_token(&headers) else {
+        return unauthorized("access package bearer token required");
+    };
+
+    match authorize_peer_request_inner(
+        &state,
+        &package_id,
+        &bucket_name,
+        object_key.trim_start_matches('/'),
+        &package_token,
+        payload,
+    )
+    .await
+    {
+        Ok(Some(response)) => Json(response).into_response(),
+        Ok(None) => unauthorized("peer request is not authorized"),
+        Err(error) => bad_request(error),
+    }
+}
+
+async fn authorize_peer_request_inner(
+    state: &AppState,
+    package_id: &str,
+    bucket_name: &str,
+    object_key: &str,
+    package_token: &str,
+    payload: PeerAuthorizationRequest,
+) -> anyhow::Result<Option<PeerAuthorizationResponse>> {
+    let serving = state
+        .catalog
+        .authorize_access_package(
+            package_id,
+            &hash_bearer_token(package_token),
+            bucket_name,
+            object_key,
+        )
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("access package is invalid, expired or revoked"))?;
+    let policy = state.catalog.get_bucket_policy(bucket_name).await?;
+    if !policy.allow_peer_sharing {
+        return Ok(None);
+    }
+    let requester = state
+        .catalog
+        .get_active_package_token_hash(&payload.requester_package_id, &serving.manifest_id)
+        .await?;
+    let granted = requester.filter(|(token_hash, _)| {
+        crate::security::peer_proof::verify(
+            token_hash,
+            &payload.requester_package_id,
+            &payload.requester_peer_id,
+            &serving.manifest_id,
+            &payload.proof,
+        )
+    });
+    if granted.is_none() {
+        record_mesh_audit(
+            state,
+            "peer_request_denied",
+            &serving.application_id,
+            "failure",
+            &format!(
+                "package_id={}; manifest_id={}",
+                serving.package_id, serving.manifest_id
+            ),
+        )
+        .await;
+    }
+    Ok(granted.map(|(_, expires_at)| PeerAuthorizationResponse { expires_at }))
 }
 
 pub async fn record_sdk_fragment_event(
@@ -1056,6 +1155,8 @@ async fn authorized_sources_for_object(
         id: "origin".to_owned(),
         source_type: "ORIGIN".to_owned(),
         endpoint: origin_endpoint.to_owned(),
+        peer_id: None,
+        transport: None,
         priority: 0,
         expires_at: expires_at.to_owned(),
         available_fragments: Vec::new(),
@@ -1124,6 +1225,8 @@ fn replica_source(
                 )
             })
             .unwrap_or(replica.endpoint),
+        peer_id: None,
+        transport: None,
         priority: 0,
         expires_at: expires_at.to_owned(),
         available_fragments: replica.available_fragments,
@@ -1150,10 +1253,14 @@ fn replica_direct_object_endpoint(
 }
 
 fn peer_source(peer: PeerAvailabilityRecord) -> AuthorizedSource {
+    // SDKs only dial libp2p sources, identified by a multiaddr endpoint.
+    let transport = peer.endpoint.starts_with('/').then(|| "libp2p".to_owned());
     AuthorizedSource {
         id: peer.id,
         source_type: "PEER".to_owned(),
         endpoint: peer.endpoint,
+        peer_id: Some(peer.peer_id),
+        transport,
         priority: 0,
         expires_at: peer.expires_at,
         available_fragments: peer.available_fragments,
@@ -1263,7 +1370,14 @@ fn build_manifest_with_policy(
     manifest: ObjectManifest,
     _policy: &BucketPolicy,
 ) -> anyhow::Result<ManifestResponse> {
+    let merkle_root = crate::integrity::merkle_root(
+        manifest
+            .fragments
+            .iter()
+            .map(|fragment| fragment.sha256.as_str()),
+    )?;
     Ok(ManifestResponse {
+        merkle_root,
         manifest_id: manifest.manifest_id,
         object_id: manifest.object_id,
         bucket: manifest.bucket,
@@ -1323,6 +1437,7 @@ async fn sign_manifest_response(
         "objectSha256": manifest.object_sha256,
         "fragmentSizeBytes": manifest.fragment_size_bytes,
         "fragments": manifest.fragments,
+        "merkleRoot": manifest.merkle_root,
         "availabilityState": manifest.availability_state,
         "createdAt": manifest.created_at,
     });

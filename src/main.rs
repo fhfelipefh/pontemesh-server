@@ -6,6 +6,7 @@ mod config;
 mod gc;
 mod health;
 mod http;
+mod integrity;
 mod mcp;
 mod mesh;
 mod origin;
