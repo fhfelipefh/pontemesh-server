@@ -112,6 +112,9 @@ pub fn extract_version_from_key(object_key: &str, software_id: &str) -> Option<S
         return None;
     };
 
+    // Documented layout: <software>/releases/<version>/<file>.
+    let remainder = remainder.strip_prefix("releases/").unwrap_or(remainder);
+
     if remainder.is_empty() {
         return None;
     }
@@ -302,6 +305,10 @@ mod tests {
         assert_eq!(
             extract_version_from_key("space-odyssey/build-200.tar.gz", "space-odyssey"),
             Some("build-200".to_owned())
+        );
+        assert_eq!(
+            extract_version_from_key("meu-jogo/releases/1.1.0/game.zip", "meu-jogo"),
+            Some("1.1.0".to_owned())
         );
         assert_eq!(
             extract_version_from_key("other-game/v1.0.0/game.pmpack", "space-odyssey"),

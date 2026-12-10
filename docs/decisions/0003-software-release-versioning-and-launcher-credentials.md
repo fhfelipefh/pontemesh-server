@@ -12,7 +12,7 @@ Furthermore, different games and software projects rely on distinct versioning p
 
 ## Decision
 
-1. **Dedicated update check endpoint**: The Origin exposes `GET /pontemesh/updates/{bucket_name}/{software_id}?current={version}`, which evaluates keys matching `{software_id}/...` and returns an ultra-lightweight decision payload (`hasUpdate`, `latestVersion`, `currentVersion`, `latestKey`, `versioningScheme`).
+1. **Dedicated update check endpoint**: The Origin exposes `GET /pontemesh/updates/{bucket_name}/{software_id}?current={version}`, which evaluates keys matching `{software_id}/...` and returns an ultra-lightweight decision payload (`hasUpdate`, `latestVersion`, `currentVersion`, `targetObjectKey`, `versioningScheme`).
 2. **Immutable versioning scheme per bucket**: Each bucket defines `release_versioning_scheme` (`DISABLED`, `SEMVER`, `BUILD_NUMBER`, `CHANNEL`, `TAG`). Once configured to an active scheme, it is immutable in-place. Operators who wish to migrate an application to a new versioning paradigm must provision a new bucket, guaranteeing that existing deployed launchers do not encounter unexpected parsing failures.
 3. **Hyper-scoped `launcher` credential preset**: The server provides a `launcher` preset containing only `pontemesh:update:check`, `pontemesh:access-package:create`, `pontemesh:manifest:read`, `pontemesh:sources:read`, and `pontemesh:availability:read`. Object writing (`origin:objects:write`) and bucket browsing are completely omitted.
 

@@ -213,6 +213,7 @@ fn admin_routes(state: AppState) -> Router<AppState> {
             "/api/admin/users",
             get(admin::list_admin_users).post(admin::create_admin_user),
         )
+        .route("/api/admin/users/{id}", delete(admin::delete_admin_user))
         .route(
             "/api/admin/users/me/credentials",
             put(admin::update_my_credentials),
@@ -787,7 +788,14 @@ mod tests {
         let created_bucket_body = json_body(create_bucket).await;
         assert_json_object_keys(
             &created_bucket_body,
-            &["createdAt", "name", "objectCount", "totalBytes"],
+            &[
+                "createdAt",
+                "name",
+                "objectCount",
+                "ownerId",
+                "ownerUsername",
+                "totalBytes",
+            ],
         );
         assert_eq!(created_bucket_body["name"], "contract-bucket");
         assert_eq!(created_bucket_body["objectCount"], 0);
@@ -1155,7 +1163,7 @@ mod tests {
             )
             .await
             .expect("router response");
-        assert_eq!(unauth_delete.status(), StatusCode::OK);
+        assert_eq!(unauth_delete.status(), StatusCode::NO_CONTENT);
 
         let sse_get = app
             .clone()
@@ -1678,7 +1686,7 @@ mod tests {
                     .uri("/mcp")
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
-                        r#"{"jsonrpc":"2.0","method":"initialize","id":1}"#,
+                        r#"{"jsonrpc":"2.0","method":"tools/list","id":1}"#,
                     ))
                     .expect("valid request"),
             )
@@ -2441,7 +2449,7 @@ mod tests {
             .await
             .expect("router response");
         assert_eq!(open_range_get.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(response_text(open_range_get).await, "world");
+        assert_eq!(response_text(open_range_get).await, "cloudflare-style s3");
 
         let suffix_range_get = s3_app
             .clone()
@@ -2458,7 +2466,7 @@ mod tests {
             .await
             .expect("router response");
         assert_eq!(suffix_range_get.status(), StatusCode::PARTIAL_CONTENT);
-        assert_eq!(response_text(suffix_range_get).await, "world");
+        assert_eq!(response_text(suffix_range_get).await, "le s3");
 
         let head_object_range = s3_app
             .clone()
@@ -4764,7 +4772,9 @@ mod tests {
             serde_json::from_str(&response_text(metrics_1h).await).expect("metrics JSON");
         assert_eq!(metrics_1h_body["totalRequests"], 2);
 
-        let past_until = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+        // "Z" form: a "+00:00" offset would be read as a space in a query string.
+        let past_until = (chrono::Utc::now() - chrono::Duration::hours(2))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let metrics_past = app
             .clone()
             .oneshot(
@@ -6353,14 +6363,15 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method(Method::POST)
-                    .uri("/api/users")
+                    .uri("/api/admin/users")
                     .header(header::COOKIE, &admin_cookie)
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(Body::from(
                         serde_json::json!({
                             "username": "testuser",
                             "password": "ValidPassword123!",
-                            "role": "User"
+                            "role": "user",
+                            "currentPassword": "correct-password"
                         })
                         .to_string(),
                     ))
@@ -6375,7 +6386,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
-                    .uri("/api/users")
+                    .uri("/api/admin/users")
                     .header(header::COOKIE, &admin_cookie)
                     .body(Body::empty())
                     .unwrap(),
@@ -6392,15 +6403,56 @@ mod tests {
             .iter()
             .find(|u| u["username"] == "testuser")
             .expect("user exists");
-        assert_eq!(test_user["role"], "User");
+        assert_eq!(test_user["role"], "user");
         let test_user_id = test_user["id"].as_str().unwrap().to_owned();
+
+        let login = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/auth/login")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"username":"testuser","password":"ValidPassword123!"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let user_cookie = header_value(&login, "set-cookie")
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let as_user = |method: Method, uri: String| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header(header::COOKIE, &user_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+        };
+        let admin_id = users
+            .iter()
+            .find(|u| u["username"] == "admin")
+            .expect("admin exists")["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let forbidden = as_user(Method::DELETE, format!("/api/admin/users/{admin_id}"))
+            .await
+            .unwrap();
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
 
         let delete_res = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method(Method::DELETE)
-                    .uri(format!("/api/users/{}", test_user_id))
+                    .uri(format!("/api/admin/users/{test_user_id}"))
                     .header(header::COOKIE, &admin_cookie)
                     .body(Body::empty())
                     .unwrap(),
@@ -6408,6 +6460,11 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(delete_res.status(), StatusCode::NO_CONTENT);
+
+        let after = as_user(Method::GET, "/api/admin/users".to_owned())
+            .await
+            .unwrap();
+        assert_eq!(after.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
@@ -6751,7 +6808,7 @@ mod tests {
         assert_eq!(update_json["latestVersion"], "1.1.0");
         assert_eq!(update_json["hasUpdate"], true);
         assert_eq!(
-            update_json["latestKey"],
+            update_json["targetObjectKey"],
             "mygame/releases/1.1.0/launcher.zip"
         );
         assert_eq!(update_json["versioningScheme"], "SEMVER");
@@ -7150,7 +7207,7 @@ mod tests {
         )
         .await;
         assert_eq!(
-            version_metrics_tool["result"]["totalRequests"]
+            version_metrics_tool["result"]["structuredContent"]["totalRequests"]
                 .as_i64()
                 .unwrap_or(0),
             2
@@ -7352,7 +7409,7 @@ mod tests {
                     .body(Body::from(
                         serde_json::json!({
                             "enabled": true,
-                            "endpointPath": "/api/mcp",
+                            "endpointPath": "/mcp",
                             "bindHost": "127.0.0.1",
                             "requireAuth": true,
                             "authMode": "token",
@@ -7397,7 +7454,7 @@ mod tests {
                 .expect("bytes"),
         )
         .expect("json");
-        let secret = token_body["secretToken"].as_str().expect("secret token");
+        let secret = token_body["secret"].as_str().expect("secret token");
 
         let tools = mcp_call(app.clone(), secret, "tools/list", serde_json::json!({})).await;
         let tool_names: Vec<&str> = tools["result"]["tools"]
